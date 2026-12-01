@@ -13,6 +13,7 @@ ps5-hello-world/
 │   ├── kernel.h        # Kernel syscall wrappers
 │   └── userland.h      # Minimal libc stubs
 └── debug_server.py     # Python debug listener (port 9021)
+└── ../start.py         # Start & log runner (simulates userland execution)
 ```
 
 ## Features
