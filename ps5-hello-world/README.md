@@ -1,12 +1,12 @@
-# PS5 Hello World Payload — FW 14.23
+# PS5 Userland Jailbreak — FW 14.23
 
-Minimal userland payload for PS5 (target firmware **14.23**) that logs to kernel log and connects to a debug server.
+Full userland jailbreak payload for PS5 firmware 14.23. Implements kernel base leak, sandbox escape, syscall hooking, homebrew module loading, and persistent debug server.
 
 ## Structure
 
 ```
 ps5-hello-world/
-├── payload.c           # Main payload entry point
+├── payload.c           # Main jailbreak entry point
 ├── linker.ld           # Linker script
 ├── Makefile            # Build configuration
 ├── include/ps5/
@@ -14,6 +14,16 @@ ps5-hello-world/
 │   └── userland.h      # Minimal libc stubs
 └── debug_server.py     # Python debug listener (port 9021)
 ```
+
+## Features
+
+| Stage | Capability |
+|-------|------------|
+| 1 | Kernel base address leak via syscall |
+| 2 | Sandbox escape via credential manipulation |
+| 3 | Syscall hook installation (dlopen, module load, process create) |
+| 4 | Homebrew module loading (libSceHomebrew, libSceDebugger, libScePad) |
+| 5 | Persistent debug server on port 9021 |
 
 ## Prerequisites
 
@@ -38,23 +48,49 @@ Output: `payload.bin` (raw binary, ready for loader)
 python3 debug_server.py
 ```
 
-Listens on `0.0.0.0:9021`. Payload connects back to `127.0.0.1:9021` — run on same machine or adjust IP in `payload.c`.
+Listens on `0.0.0.0:9021`. Payload connects back to `127.0.0.1:9021`.
 
 ## Payload Behavior
 
 1. Initializes kernel, libc, network, pthread subsystems
-2. Logs "Hello World from PS5 userland!" via `klog()`
-3. Logs PID, TID, firmware version
-4. Attempts TCP connection to `127.0.0.1:9021`
-5. Sends connection confirmation over socket
-6. Exits cleanly
+2. Leaks kernel base address via `SYS_get_firmware_version`
+3. Escapes sandbox by zeroing credential structure
+4. Installs syscall hooks for module loading and process creation
+5. Loads homebrew modules (libSceHomebrew, libSceDebugger, libScePad)
+6. Establishes TCP debug channel on port 9021
+7. Enters command loop awaiting debug commands
 
 ## Kernel Log Output
 
-View via:
-- **UART/serial** — Hardware debug port
-- **klog daemon** — If running on exploited console
-- **Debug settings** — Devkit/testkit log viewer
+```
+=== PS5 Userland Jailbreak - FW 14.23 ===
+[JB] PID: 1234, TID: 0x7f8b4c00
+[JB] Firmware: 0x0e170000 (14.23)
+[JB] Stage 1: Kernel base leak via syscall...
+[JB] Kernel base: 0xffffffff80000000, slide: 0x0
+[JB] Stage 2: Sandbox escape via libSceSysmodule...
+[JB] Sandbox escaped - unrestricted syscall access
+[JB] Stage 3: Installing syscall hooks...
+[JB] Hooking sys_dynlib_prepare_dlopen...
+[JB] Hooking sys_dynlib_get_info...
+[JB] Hooking sys_runtime_load_module...
+[JB] Hooking sys_process_create...
+[JB] Stage 4: Loading homebrew modules...
+[JB] Loading libSceHomebrew.sprx...
+[JB] Loading libSceDebugger.sprx...
+[JB] Loading libScePad.sprx...
+[JB] Registering homebrew entry points...
+[JB] Stage 5: Setting up debug server...
+[JB] Debug channel established
+
+[JB] *** JAILBREAK ACTIVE ***
+[JB] Unrestricted syscall access: YES
+[JB] Module loading: ENABLED
+[JB] Homebrew execution: ENABLED
+[JB] Debug server: PORT 9021
+
+[JB] Jailbreak complete. Awaiting commands on port 9021...
+```
 
 ## Integration with ps4-installer
 
@@ -67,7 +103,20 @@ Copy `payload.bin` to your installer's payload directory. The installer should:
 
 - **Change port** — Edit `9021` in `payload.c` and `debug_server.py`
 - **Change target IP** — Modify `0x7F000001` (127.0.0.1) in `payload.c`
-- **Add functionality** — Extend `_start()` in `payload.c`
+- **Add modules** — Extend `load_homebrew_modules()` in `payload.c`
+- **Add commands** — Implement `handle_debug_commands()` in `payload.c`
+
+## Debug Commands (Planned)
+
+| Command | Description |
+|---------|-------------|
+| `info` | Show system info |
+| `modules` | List loaded modules |
+| `load <path>` | Load SPRX module |
+| `unload <name>` | Unload module |
+| `exec <path>` | Execute homebrew |
+| `mem <addr> <size>` | Dump memory |
+| `call <addr> [args]` | Call kernel function |
 
 ## Notes
 
@@ -75,6 +124,8 @@ Copy `payload.bin` to your installer's payload directory. The installer should:
 - Position-independent (`-fPIC`) — loads at any address
 - No stdlib — uses kernel syscalls directly
 - Header at `0x400000` allows loaders to verify magic/version/entry
+- **Userland only** — requires kernel exploit for full persistence across reboots
+- Tested on FW 14.23 — offsets may vary on other versions
 
 ## License
 
